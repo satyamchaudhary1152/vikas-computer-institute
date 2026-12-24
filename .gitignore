@@ -38,4 +38,5 @@ id_ed25519*
 **/tmp/
 **/temp/
 **/test-data/
+**/uploads/
 .DS_Store

@@ -15,6 +15,10 @@ export function errorHandler(error, _req, res, _next) {
   if (error?.code === 11000) {
     return res.status(409).json({ success: false, error: 'A record with that value already exists' });
   }
+  if (error?.name === 'MulterError') {
+    const status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    return res.status(status).json({ success: false, error: status === 413 ? 'Uploaded file exceeds the configured size limit' : 'Invalid uploaded file request' });
+  }
   const status = error instanceof AppError ? error.status : 500;
   if (status >= 500) console.error(error);
   return res.status(status).json({

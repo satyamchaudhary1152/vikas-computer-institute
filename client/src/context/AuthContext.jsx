@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, setAccessToken } from '../services/api.js';
+import { api, refreshSession, setAccessToken } from '../services/api.js';
 
 const AuthContext = createContext(null);
 
@@ -16,7 +16,7 @@ export function AuthProvider({ children }) {
       setAuthError('Your secure session expired. Please sign in again.');
     };
     window.addEventListener('vci:session-expired', handleExpired);
-    api.post('/auth/refresh')
+    refreshSession()
       .then(({ data }) => {
         if (!active) return;
         setAccessToken(data.data.accessToken);

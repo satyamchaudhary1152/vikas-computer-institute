@@ -1,4 +1,4 @@
-# Project requirements — Phase 1
+# Project requirements — Phases 1 and 2
 
 ## Product
 
@@ -7,7 +7,7 @@ Vikas Computer Institute Management System, responsive web application for one i
 ## Platform
 
 - Client: React, Vite, JavaScript, Tailwind CSS, React Router, Axios, Lucide.
-- Server: Node.js, Express, MongoDB, Mongoose, JWT, bcryptjs, Zod, Helmet, Express Rate Limit.
+- Server: Node.js, Express, MongoDB, Mongoose, JWT, bcryptjs, Zod, Helmet, Express Rate Limit, Multer.
 - Optional image storage: Cloudinary signed uploads.
 - Client/server stay separate; the app is structured to remain Capacitor-compatible later without introducing Phase 3 packaging.
 
@@ -19,13 +19,21 @@ Owner has institute-wide control. Admin manages student/teacher credentials and 
 
 - Unified login, logout, access/refresh tokens, sessions, password hashing/change/reset, activation checks, rate limits, and secure Owner seed.
 - Course, subject, batch/schedule, teacher assignment, student profile/admission, enrollment, institute settings, credentials, announcements, and allowlisted website-content management.
-- Role-specific dashboards with no fabricated attendance or fee metrics.
+- Role-specific dashboards with persisted Phase 1 information.
 - Responsive navigation, theme choice, accessible form/table states, and server-side validation.
 - Required project references and completion report.
 
-## Explicitly out of scope
+## Phase 2 functionality
 
-Attendance, fees, assignments, online tests, learning materials, SMS, WhatsApp, push notifications, Android packaging, and any Phase 2/Phase 3 work.
+- Persistent attendance marking/correction and scoped summaries.
+- Course fee schedules, enrollment fee snapshots, append-only payment receipts, balances, and Owner reports.
+- Private study material and assignment/submission attachments, assignment review and grading.
+- Scheduled MCQ tests, persisted attempts, server-side grading, availability and result controls.
+- Role-specific Phase 2 dashboards; Admin is excluded from all Phase 2 data and finance.
+
+## Out of scope
+
+Messaging, SMS, WhatsApp, push notifications, Android packaging, and Phase 3 work.
 
 ## Public branding sources
 

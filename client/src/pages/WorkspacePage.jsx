@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
+import Phase2Page from './Phase2Page.jsx';
 
 const pageConfig = {
   courses: { title: 'Courses', description: 'Create and maintain the institute course catalog.', endpoint: '/courses', fields: [['name', 'Course name'], ['description', 'Description', 'textarea'], ['duration', 'Duration', 'number'], ['durationUnit', 'Duration unit', 'select', ['days', 'weeks', 'months', 'years']], ['status', 'Status', 'select', ['active', 'inactive']]], columns: ['name', 'duration', 'durationUnit', 'status'], editable: true },
@@ -18,10 +19,10 @@ const pageConfig = {
 };
 
 const allowedPages = {
-  owner: ['dashboard', 'courses', 'subjects', 'batches', 'enrollments', 'users', 'teacher-assignments', 'announcements', 'website-content', 'institute-settings'],
+  owner: ['dashboard', 'courses', 'subjects', 'batches', 'enrollments', 'users', 'teacher-assignments', 'announcements', 'website-content', 'institute-settings', 'attendance', 'fees', 'materials', 'assignments', 'tests'],
   admin: ['dashboard', 'users', 'announcements', 'website-content'],
-  teacher: ['dashboard', 'teacher-batches', 'teacher-students', 'my-record'],
-  student: ['dashboard', 'my-record'],
+  teacher: ['dashboard', 'teacher-batches', 'teacher-students', 'my-record', 'attendance', 'fees', 'materials', 'assignments', 'tests'],
+  student: ['dashboard', 'my-record', 'attendance', 'fees', 'materials', 'assignments', 'tests'],
 };
 
 function formatCell(value, key) {
@@ -159,6 +160,12 @@ function Dashboard({ role }) {
         <StatCard label="Subjects" value={totals.subjects} icon={BookOpen} />
         <StatCard label="Batches" value={totals.batches} icon={CalendarClock} />
       </div>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Attendance records today" value={data.phase2?.attendanceToday} icon={CalendarClock} />
+        <StatCard label="Outstanding fees" value={`₹${Number(data.phase2?.fees?.balance || 0).toFixed(2)}`} icon={CircleAlert} />
+        <StatCard label="Open assignments" value={data.phase2?.openAssignments} icon={BookOpen} />
+        <StatCard label="Upcoming tests" value={data.phase2?.upcomingTests} icon={ShieldCheck} />
+      </div>
       <section className="mt-7 grid gap-5 xl:grid-cols-2">
         <DataPanel title="Recent admissions" link="/owner/enrollments" linkLabel="Manage admissions" rows={data.recentAdmissions} fields={['studentId', 'courseId', 'batchId', 'admissionDate']} empty="Admissions will appear here after students are enrolled." />
         <DataPanel title="Active batches" link="/owner/batches" linkLabel="View batches" rows={data.activeBatches} fields={['name', 'courseId', 'startDate', 'status']} empty="No active batches yet." />
@@ -182,10 +189,21 @@ function Dashboard({ role }) {
         <StatCard label="Students in assigned batches" value={data.studentCount} icon={Users} />
         <StatCard label="Today's classes" value={data.todaySchedule?.length || 0} icon={CalendarClock} hint="Based on your active batch days and times." />
       </div>
+      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+        <StatCard label="Attendance records today" value={data.phase2?.attendanceToday} icon={CalendarClock} />
+        <StatCard label="Open assignments" value={data.phase2?.openAssignments} icon={BookOpen} />
+        <StatCard label="Upcoming tests" value={data.phase2?.upcomingTests} icon={ShieldCheck} />
+      </div>
       <section className="mt-7 grid gap-5 xl:grid-cols-2"><DataPanel title="Today's schedule" rows={data.todaySchedule} fields={['batchId', 'subjectId', 'assignedAt']} empty="No active assigned classes match today's batch schedule." /><DataPanel title="Your assignments" link="/teacher/teacher-batches" linkLabel="All assignments" rows={data.assignments} fields={['batchId', 'subjectId', 'assignedAt']} empty="No batches have been assigned yet." /><DataPanel title="Institute announcements" rows={announcements} fields={['title', 'body', 'createdAt']} empty="No recent announcements." /></section>
       <QuickActions role={role} />
     </>}
     {role === 'student' && <>
+      <div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Attendance" value={`${data.phase2?.attendance?.percentage || 0}%`} icon={CalendarClock} hint={`${data.phase2?.attendance?.recorded || 0} records`} />
+        <StatCard label="Fee balance" value={`₹${Number(data.phase2?.feeBalance || 0).toFixed(2)}`} icon={CircleAlert} />
+        <StatCard label="Pending assignments" value={data.phase2?.pendingAssignments || 0} icon={BookOpen} />
+        <StatCard label="Available tests" value={data.phase2?.availableTests || 0} icon={ShieldCheck} />
+      </div>
       <div className="mt-7 grid gap-5 lg:grid-cols-[1.25fr_.75fr]">
         <section className="surface rounded-2xl border border-slate-200 bg-white p-6 shadow-card dark:bg-[#1a2721]">
           <div className="flex items-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-xl bg-[#eef4e4] text-forest"><BookOpen size={20} /></div><div><h2 className="font-semibold">{data.enrollment?.courseId?.name || 'Your course'}</h2><p className="text-sm text-slate-500">{data.enrollment?.batchId?.name || 'No active batch'}</p></div></div>
@@ -217,10 +235,10 @@ function DataPanel({ title, link, linkLabel, rows = [], fields, empty }) {
 
 function QuickActions({ role }) {
   const actions = {
-    owner: [['/owner/courses', 'Add a course'], ['/owner/users', 'Create an account'], ['/owner/enrollments', 'Admit a student'], ['/owner/teacher-assignments', 'Assign a teacher']],
+    owner: [['/owner/courses', 'Add a course'], ['/owner/users', 'Create an account'], ['/owner/enrollments', 'Admit a student'], ['/owner/teacher-assignments', 'Assign a teacher'], ['/owner/attendance', 'Review attendance'], ['/owner/fees', 'Manage fees'], ['/owner/materials', 'Share study material'], ['/owner/assignments', 'Review assignments'], ['/owner/tests', 'Review tests']],
     admin: [['/admin/users', 'Manage credentials'], ['/admin/announcements', 'Create announcement']],
-    teacher: [['/teacher/teacher-batches', 'View my batches'], ['/teacher/teacher-students', 'View my students']],
-    student: [['/student/my-record', 'View my profile']],
+    teacher: [['/teacher/teacher-batches', 'View my batches'], ['/teacher/teacher-students', 'View my students'], ['/teacher/attendance', 'Mark attendance'], ['/teacher/fees', 'Record payment'], ['/teacher/materials', 'Study materials'], ['/teacher/assignments', 'Assignments'], ['/teacher/tests', 'MCQ tests']],
+    student: [['/student/my-record', 'View my profile'], ['/student/attendance', 'My attendance'], ['/student/fees', 'My fees'], ['/student/materials', 'Study materials'], ['/student/assignments', 'Assignments'], ['/student/tests', 'MCQ tests']],
   }[role];
   return <section className="mt-7"><h2 className="mb-3 text-sm font-semibold">Quick actions</h2><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{actions.map(([href, label]) => <Link key={href} to={href} className="surface flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium shadow-card hover:border-forest/40 dark:bg-[#1a2721]"><span>{label}</span><ArrowUpRight size={16} className="text-forest" /></Link>)}</div></section>;
 }
@@ -428,5 +446,6 @@ export default function WorkspacePage() {
   const { user } = useAuth();
   if (!user || role !== user.role || !allowedPages[role]?.includes(section)) return <div role="alert" className="p-6">This page is not available for your account.</div>;
   if (section === 'dashboard') return <Dashboard role={role} />;
+  if (['attendance', 'fees', 'materials', 'assignments', 'tests'].includes(section)) return <Phase2Page section={section} />;
   return <ResourcePage role={role} section={section} />;
 }

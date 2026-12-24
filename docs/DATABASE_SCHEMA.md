@@ -18,6 +18,14 @@ All model IDs use MongoDB ObjectIds. Mongoose timestamps provide `createdAt` and
 | `Announcement` | Title/body, publication state, `createdBy → User`. |
 | `WebsiteContent` | Allowlisted unique homepage/about content key, text value, publication state, `updatedBy → User`. |
 | `AuditLog` | Actor, administrative action, target type/ID, limited metadata, IP address. |
+| `Attendance` | Student, batch, subject, UTC calendar date, present/absent/leave status, notes, marker; unique `(studentId, batchId, subjectId, date)`. |
+| `FeeStructure` | Unique course, total amount in integer paise, installment schedule in paise, updater; schedule sum must equal total. |
+| `FeeAccount` | Unique active enrollment snapshot, student/course/batch, total and installments in paise, append-only embedded payments with unique receipt number and request key. |
+| `StudyMaterial` | Batch/subject, title/description, private file metadata/storage key, active/archived state, uploader. |
+| `Assignment` | Batch/subject, instructions, deadline, maximum score, lifecycle state, private attachment metadata, creator. |
+| `AssignmentSubmission` | Assignment/student, response and private attachments, submitted timestamp, optional bounded score/feedback and reviewer; unique `(assignmentId, studentId)`. |
+| `McqTest` | Batch/subject, availability window, duration, attempt limit, result visibility/state, questions/options and private answer key. |
+| `TestAttempt` | Test/student, attempt number, start/expiry/submission timestamps, saved option indexes, server-calculated score and counts; unique `(testId, studentId, attemptNumber)`. |
 
 ## Relationship and input invariants
 
@@ -27,3 +35,7 @@ All model IDs use MongoDB ObjectIds. Mongoose timestamps provide `createdAt` and
 - Referenced courses, subjects, and batches cannot be hard-deleted; deactivate them instead. Historical enrollments/assignments remain.
 - API validation enforces date order, time order, enumerations, bounded text, and valid object IDs.
 - MongoDB unique indexes are the final duplicate guard; duplicate key errors return `409`.
+- Attendance is unique per student, batch, subject, and UTC date. Teacher queries and writes require an active matching assignment and active student enrollment.
+- Fee accounts snapshot fee schedules so later course pricing changes do not rewrite existing balances. Payments are append-only embedded ledger entries; atomic conditional updates enforce account and installment balance limits without requiring a replica set.
+- Uploaded files are stored outside static serving, addressed by random storage keys, bounded in size, and checked by content signature. Downloads pass through role and record-scope authorization.
+- MCQ answer keys stay in the test document and are removed from every student-facing representation; attempts persist and are graded server-side. Expiry is enforced by server endpoints, with the client submitting automatically when its countdown reaches zero.

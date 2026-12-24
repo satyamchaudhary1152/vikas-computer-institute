@@ -8,7 +8,8 @@
     "start": "node server.js",
     "seed:owner": "node scripts/seed-owner.js",
     "test": "node --test",
-    "test:acceptance": "node --test tests/phase1.acceptance.js"
+    "test:acceptance": "node --test tests/phase1.acceptance.js",
+    "test:phase2": "node --test tests/phase2.acceptance.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -21,6 +22,7 @@
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^9.13.6",
+    "multer": "^2.5.0",
     "zod": "^4.6.7"
   }
 }

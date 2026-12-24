@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
-  Activity, BookOpen, Boxes, GraduationCap, LayoutDashboard,
-  LogOut, Menu, Moon, Settings2, ShieldCheck, Sun, Users, X,
+  Activity, BookOpen, Boxes, Brain, CalendarClock, ClipboardList,
+  GraduationCap, LayoutDashboard, LogOut, Menu, Moon, Settings2, ShieldCheck,
+  Sun, Users, Wallet, X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { homeByRole } from './ProtectedRoute.jsx';
@@ -17,6 +18,11 @@ const navigation = {
     ['enrollments', 'Admissions', Users],
     ['users', 'People & accounts', ShieldCheck],
     ['teacher-assignments', 'Teaching assignments', Activity],
+    ['attendance', 'Attendance', CalendarClock],
+    ['fees', 'Fees & payments', Wallet],
+    ['materials', 'Study materials', BookOpen],
+    ['assignments', 'Assignments', ClipboardList],
+    ['tests', 'MCQ tests', Brain],
     ['announcements', 'Announcements', Activity],
     ['website-content', 'Website content', BookOpen],
     ['institute-settings', 'Institute settings', Settings2],
@@ -32,10 +38,20 @@ const navigation = {
     ['teacher-batches', 'My batches', GraduationCap],
     ['teacher-students', 'My students', Users],
     ['my-record', 'My profile', ShieldCheck],
+    ['attendance', 'Attendance', CalendarClock],
+    ['fees', 'Payment entry', Wallet],
+    ['materials', 'Study materials', BookOpen],
+    ['assignments', 'Assignments', ClipboardList],
+    ['tests', 'MCQ tests', Brain],
   ],
   student: [
     ['dashboard', 'My learning', LayoutDashboard],
     ['my-record', 'My profile', Users],
+    ['attendance', 'My attendance', CalendarClock],
+    ['fees', 'My fees', Wallet],
+    ['materials', 'Study materials', BookOpen],
+    ['assignments', 'Assignments', ClipboardList],
+    ['tests', 'MCQ tests', Brain],
   ],
 };
 
@@ -70,7 +86,7 @@ export function AppShell() {
           <button className="rounded-lg p-2 text-slate-500 lg:hidden" onClick={() => setMenuOpen(false)} aria-label="Close menu"><X size={18} /></button>
         </div>
         <div className="mt-8 px-3 text-[10px] font-bold uppercase tracking-[.18em] text-slate-400">{user.role} workspace</div>
-        <nav className="mt-3 flex-1 space-y-1">
+        <nav className="mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto">
           {items.map(([path, label, Icon]) => {
             const href = `/${user.role}/${path}`;
             return <NavLink key={path} to={href} onClick={() => setMenuOpen(false)} className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${isActive ? 'bg-forest text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-[#26372f]'}`}><Icon size={17} />{label}</NavLink>;

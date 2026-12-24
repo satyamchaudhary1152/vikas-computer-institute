@@ -30,6 +30,22 @@ test('protected management endpoints reject unauthenticated requests', async () 
   });
 });
 
+test('Phase 2 modules reject unauthenticated requests', async () => {
+  await withServer(async (baseUrl) => {
+    for (const path of [
+      '/api/phase2/attendance',
+      '/api/phase2/fee-structures',
+      '/api/phase2/materials',
+      '/api/phase2/assignments',
+      '/api/phase2/tests',
+    ]) {
+      const response = await fetch(`${baseUrl}${path}`);
+      assert.equal(response.status, 401, `${path} must require an authenticated session`);
+      assert.equal((await response.json()).error, 'Authentication required');
+    }
+  });
+});
+
 test('invalid authentication input returns a client validation error', async () => {
   await withServer(async (baseUrl) => {
     const response = await fetch(`${baseUrl}/api/auth/login`, {

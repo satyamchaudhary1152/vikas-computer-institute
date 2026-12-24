@@ -22,6 +22,11 @@ import Announcement from '../models/Announcement.js';
 import WebsiteContent from '../models/WebsiteContent.js';
 import AuditLog from '../models/AuditLog.js';
 import Session from '../models/Session.js';
+import Attendance from '../models/Attendance.js';
+import FeeAccount from '../models/FeeAccount.js';
+import Assignment from '../models/Assignment.js';
+import AssignmentSubmission from '../models/AssignmentSubmission.js';
+import McqTest from '../models/McqTest.js';
 import cloudinary, { cloudinaryConfigured } from '../config/cloudinary.js';
 
 const router = Router();
@@ -65,11 +70,15 @@ function userView(user) {
   return user ? { _id: String(user._id), id: String(user._id), name: user.name, loginId: user.loginId, role: user.role, isActive: user.isActive } : user;
 }
 
-// Role-specific dashboards never include attendance, fee, or other Phase 2 data.
+// Phase 2 dashboard summaries follow the same role boundaries as their module APIs.
 router.get('/dashboard', asyncHandler(async (req, res) => {
   const role = req.user.role;
   if (role === 'owner') {
-    const [students, teachers, courses, subjects, batches, recentAdmissions, activeBatches, recentActivity] = await Promise.all([
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const [students, teachers, courses, subjects, batches, recentAdmissions, activeBatches, recentActivity, attendanceToday, feeTotals, openAssignments, upcomingTests] = await Promise.all([
       User.countDocuments({ role: 'student', isActive: true }),
       User.countDocuments({ role: 'teacher', isActive: true }),
       Course.countDocuments({ status: 'active' }),
@@ -78,8 +87,26 @@ router.get('/dashboard', asyncHandler(async (req, res) => {
       Enrollment.find().sort({ admissionDate: -1 }).limit(5).populate('studentId', 'name loginId').populate('courseId', 'name').populate('batchId', 'name'),
       Batch.find({ status: 'active' }).populate('courseId', 'name').sort({ startDate: 1 }).limit(5),
       AuditLog.find().sort({ createdAt: -1 }).limit(6).populate('actorId', 'name').select('actorId action targetType createdAt'),
+      Attendance.countDocuments({ date: { $gte: today, $lt: tomorrow } }),
+      FeeAccount.aggregate([
+        { $project: { totalPaise: '$totalAmountPaise', paidPaise: { $reduce: { input: '$payments', initialValue: 0, in: { $add: ['$$value', '$$this.amountPaise'] } } } } },
+        { $group: { _id: null, totalPaise: { $sum: '$totalPaise' }, paidPaise: { $sum: '$paidPaise' } } },
+      ]),
+      Assignment.countDocuments({ status: 'published', dueAt: { $gte: new Date() } }),
+      McqTest.countDocuments({ status: 'published', endsAt: { $gte: new Date() } }),
     ]);
-    return sendData(res, { role, totals: { students, teachers, courses, subjects, batches }, recentAdmissions, activeBatches, recentActivity });
+    const fees = feeTotals[0] || { totalPaise: 0, paidPaise: 0 };
+    return sendData(res, {
+      role,
+      totals: { students, teachers, courses, subjects, batches },
+      phase2: {
+        attendanceToday,
+        fees: { total: fees.totalPaise / 100, paid: fees.paidPaise / 100, balance: (fees.totalPaise - fees.paidPaise) / 100 },
+        openAssignments,
+        upcomingTests,
+      },
+      recentAdmissions, activeBatches, recentActivity,
+    });
   }
   if (role === 'admin') {
     const [students, teachers, activeUsers, inactiveUsers, recentUsers] = await Promise.all([
@@ -97,17 +124,24 @@ router.get('/dashboard', asyncHandler(async (req, res) => {
       .populate('subjectId', 'name')
       .sort({ assignedAt: -1 });
     const batchIds = assignments.map((item) => item.batchId?._id).filter(Boolean);
-    const studentCount = await Enrollment.countDocuments({ batchId: { $in: batchIds }, status: 'active' });
-    const announcements = await Announcement.find({ isPublished: true }).sort({ createdAt: -1 }).limit(4).select('title body createdAt');
-    const dayNames = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
     const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    today.setUTCHours(0, 0, 0, 0);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const [studentCount, attendanceToday, openAssignments, upcomingTests, announcements] = await Promise.all([
+      Enrollment.countDocuments({ batchId: { $in: batchIds }, status: 'active' }),
+      Attendance.countDocuments({ batchId: { $in: batchIds }, date: { $gte: today, $lt: tomorrow } }),
+      Assignment.countDocuments({ batchId: { $in: batchIds }, status: 'published', dueAt: { $gte: new Date() } }),
+      McqTest.countDocuments({ batchId: { $in: batchIds }, status: 'published', endsAt: { $gte: new Date() } }),
+      Announcement.find({ isPublished: true }).sort({ createdAt: -1 }).limit(4).select('title body createdAt'),
+    ]);
+    const dayNames = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
     const todaySchedule = assignments.filter((item) => item.batchId
       && item.batchId.status === 'active'
       && item.batchId.startDate <= today
       && item.batchId.endDate >= today
       && item.batchId.daysOfWeek.includes(dayNames[today.getDay()]));
-    return sendData(res, { role, assignments, studentCount, todaySchedule, announcements });
+    return sendData(res, { role, assignments, studentCount, todaySchedule, announcements, phase2: { attendanceToday, openAssignments, upcomingTests } });
   }
   const [profile, enrollment, announcements] = await Promise.all([
     StudentProfile.findOne({ userId: req.user.id }),
@@ -119,7 +153,32 @@ router.get('/dashboard', asyncHandler(async (req, res) => {
   const assignments = enrollment ? await TeacherAssignment.find({ batchId: enrollment.batchId._id, status: 'active' })
     .populate('subjectId', 'name description')
     .populate('teacherId', 'name') : [];
-  return sendData(res, { role, profile, enrollment, assignments, announcements });
+  let phase2 = { attendance: { present: 0, recorded: 0, percentage: 0 }, feeBalance: 0, pendingAssignments: 0, availableTests: 0 };
+  if (enrollment) {
+    const [attendance, feeAccount, dueAssignments, availableTests] = await Promise.all([
+      Attendance.aggregate([
+        { $match: { studentId: req.user._id } },
+        { $group: { _id: '$status', count: { $sum: 1 } } },
+      ]),
+      FeeAccount.findOne({ studentId: req.user._id }).select('totalAmountPaise payments'),
+      Assignment.find({ batchId: enrollment.batchId._id, status: 'published', dueAt: { $gte: new Date() } }).select('_id'),
+      McqTest.countDocuments({ batchId: enrollment.batchId._id, status: 'published', endsAt: { $gte: new Date() } }),
+    ]);
+    const attendanceCounts = { present: 0, absent: 0, leave: 0 };
+    for (const row of attendance) attendanceCounts[row._id] = row.count;
+    const recorded = attendanceCounts.present + attendanceCounts.absent + attendanceCounts.leave;
+    const submittedIds = dueAssignments.length
+      ? await AssignmentSubmission.distinct('assignmentId', { studentId: req.user._id, assignmentId: { $in: dueAssignments.map((item) => item._id) } })
+      : [];
+    const paidPaise = feeAccount?.payments.reduce((sum, item) => sum + item.amountPaise, 0) || 0;
+    phase2 = {
+      attendance: { present: attendanceCounts.present, recorded, percentage: recorded ? Math.round((attendanceCounts.present / recorded) * 10000) / 100 : 0 },
+      feeBalance: feeAccount ? Math.max(0, feeAccount.totalAmountPaise - paidPaise) / 100 : 0,
+      pendingAssignments: Math.max(0, dueAssignments.length - submittedIds.length),
+      availableTests,
+    };
+  }
+  return sendData(res, { role, profile, enrollment, assignments, announcements, phase2 });
 }));
 
 // User accounts and credentials are only manageable by the Owner and Admin.

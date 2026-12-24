@@ -1,6 +1,6 @@
 # Vikas Computer Institute Management Portal
 
-Phase 1 foundation and institute management portal for Vikas Computer Institute. The web client and API are separate applications. The public institute site is the source for the locally stored logo and leadership photos; institute details live in one client configuration file.
+Phase 1 foundation and Phase 2 learning-management modules for Vikas Computer Institute. The web client and API are separate applications. The public institute site is the source for the locally stored logo and leadership photos; institute details live in one client configuration file.
 
 ## Requirements
 
@@ -8,6 +8,7 @@ Phase 1 foundation and institute management portal for Vikas Computer Institute.
 - MongoDB 7 or newer (local or hosted)
 - Optional Cloudinary account for signed image uploads
 - Optional trusted password-reset delivery endpoint for production password recovery
+- Private local file storage for learning materials and assignment attachments (configurable directory)
 
 ## Local setup
 
@@ -44,6 +45,7 @@ Phase 1 foundation and institute management portal for Vikas Computer Institute.
 - Keep access and refresh signing secrets different, random, and outside source control.
 - Production forgot-password requests require `PASSWORD_RESET_DELIVERY_URL`. It must be a trusted HTTPS delivery service that accepts `{ loginId, token, expiresInMinutes }`; the server sends a bearer token when `PASSWORD_RESET_DELIVERY_TOKEN` is configured. The service must deliver the reset token only to the verified account holder. Development requests return a one-time token in the response to support local testing.
 - Set Cloudinary credentials to enable `POST /api/media/sign-upload`. The API never returns Cloudinary secrets.
+- Learning uploads use private local storage by default. Configure `UPLOAD_DIR` on a persistent private volume and `MAX_UPLOAD_BYTES` (default 10 MiB, maximum 20 MiB). Only PDF, JPEG, PNG, and WebP files are accepted and content signatures are verified. No upload directory is publicly served.
 - Use a managed MongoDB deployment with network restrictions, least-privilege credentials, backups, and TLS for production.
 - The backend rate-limits API traffic and authentication requests, uses Helmet, validates request bodies, hashes passwords and stored refresh/reset tokens, and sets the refresh credential only in a scoped HTTP-only cookie.
 
@@ -54,10 +56,20 @@ npm run build
 npm test
 npm run dev:client
 npm run dev:server
+npm run test:phase2 --prefix server
 ```
+
+The Phase 2 acceptance suite requires local MongoDB and an explicitly named, fresh `vci_phase2_acceptance_<unique>` database in `MONGODB_URI`. For example:
+
+```powershell
+$env:MONGODB_URI = "mongodb://127.0.0.1:27017/vci_phase2_acceptance_my_run"
+npm run test:phase2 --prefix server
+```
+
+It never uses the default `test` database and intentionally retains its fixture records; use a new unique database name for each run. See [Phase 2 completion report](docs/PHASE_2_COMPLETION_REPORT.md) for verified scope and remaining configuration.
 
 See [Project requirements](docs/PROJECT_REQUIREMENTS.md), [System architecture](docs/SYSTEM_ARCHITECTURE.md), [Database schema](docs/DATABASE_SCHEMA.md), [Role permissions](docs/ROLE_PERMISSIONS.md), and [API documentation](docs/API_DOCUMENTATION.md).
 
 ## Scope
 
-This repository implements Phase 1 only. Attendance, fees, assignments, tests, learning materials, messaging, and notifications are intentionally out of scope. See [PROJECT_STATUS.md](PROJECT_STATUS.md) for what is implemented and what still needs an environment-backed acceptance run.
+This repository implements Phase 1 and Phase 2. Messaging, notifications, and all later-phase scope remain out of scope. See [PROJECT_STATUS.md](PROJECT_STATUS.md) for acceptance results and remaining environment configuration.

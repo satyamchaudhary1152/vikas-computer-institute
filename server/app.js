@@ -5,6 +5,10 @@ import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
 import authRoutes from './routes/auth.js';
 import managementRoutes from './routes/management.js';
+import phase2AttendanceRoutes from './routes/phase2Attendance.js';
+import phase2FeesRoutes from './routes/phase2Fees.js';
+import phase2LearningRoutes from './routes/phase2Learning.js';
+import phase2TestRoutes from './routes/phase2Tests.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 
 const app = express();
@@ -44,6 +48,10 @@ app.use('/api/auth/forgot-password', authLimiter);
 app.use('/api/auth/reset-password', authLimiter);
 app.use('/api/auth', authRoutes);
 app.use('/api', managementRoutes);
+app.use('/api/phase2', phase2AttendanceRoutes);
+app.use('/api/phase2', phase2FeesRoutes);
+app.use('/api/phase2', phase2LearningRoutes);
+app.use('/api/phase2', phase2TestRoutes);
 app.use(notFound);
 app.use(errorHandler);
 
