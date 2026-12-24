@@ -9,6 +9,7 @@ import phase2AttendanceRoutes from './routes/phase2Attendance.js';
 import phase2FeesRoutes from './routes/phase2Fees.js';
 import phase2LearningRoutes from './routes/phase2Learning.js';
 import phase2TestRoutes from './routes/phase2Tests.js';
+import notificationRoutes from './routes/notifications.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 
 const app = express();
@@ -52,6 +53,7 @@ app.use('/api/phase2', phase2AttendanceRoutes);
 app.use('/api/phase2', phase2FeesRoutes);
 app.use('/api/phase2', phase2LearningRoutes);
 app.use('/api/phase2', phase2TestRoutes);
+app.use('/api/notifications', notificationRoutes);
 app.use(notFound);
 app.use(errorHandler);
 

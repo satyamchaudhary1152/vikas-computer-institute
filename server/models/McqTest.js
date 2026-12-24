@@ -20,6 +20,7 @@ const mcqTestSchema = new mongoose.Schema({
   maxAttempts: { type: Number, default: 1, min: 1, max: 5, validate: Number.isSafeInteger },
   resultsVisible: { type: Boolean, default: true },
   status: { type: String, enum: ['draft', 'published', 'closed'], default: 'draft', index: true },
+  notificationVersion: { type: Number, min: 0, default: 0 },
   questions: { type: [questionSchema], validate: { validator: (items) => items.length > 0 && items.length <= 100 } },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
 }, { timestamps: true });

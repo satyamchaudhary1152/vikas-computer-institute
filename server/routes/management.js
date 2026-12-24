@@ -28,6 +28,8 @@ import Assignment from '../models/Assignment.js';
 import AssignmentSubmission from '../models/AssignmentSubmission.js';
 import McqTest from '../models/McqTest.js';
 import cloudinary, { cloudinaryConfigured } from '../config/cloudinary.js';
+import { announcementFilterForUser, announcementRecipients } from '../services/announcementAudience.js';
+import { enqueueNotificationSafely } from '../services/notificationEvents.js';
 
 const router = Router();
 router.use(requireAuth, requirePasswordChanged);
@@ -128,12 +130,13 @@ router.get('/dashboard', asyncHandler(async (req, res) => {
     today.setUTCHours(0, 0, 0, 0);
     const tomorrow = new Date(today);
     tomorrow.setDate(tomorrow.getDate() + 1);
+    const announcementFilter = await announcementFilterForUser(req.user);
     const [studentCount, attendanceToday, openAssignments, upcomingTests, announcements] = await Promise.all([
       Enrollment.countDocuments({ batchId: { $in: batchIds }, status: 'active' }),
       Attendance.countDocuments({ batchId: { $in: batchIds }, date: { $gte: today, $lt: tomorrow } }),
       Assignment.countDocuments({ batchId: { $in: batchIds }, status: 'published', dueAt: { $gte: new Date() } }),
       McqTest.countDocuments({ batchId: { $in: batchIds }, status: 'published', endsAt: { $gte: new Date() } }),
-      Announcement.find({ isPublished: true }).sort({ createdAt: -1 }).limit(4).select('title body createdAt'),
+      Announcement.find(announcementFilter).sort({ createdAt: -1 }).limit(4).select('title body createdAt'),
     ]);
     const dayNames = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
     const todaySchedule = assignments.filter((item) => item.batchId
@@ -143,12 +146,13 @@ router.get('/dashboard', asyncHandler(async (req, res) => {
       && item.batchId.daysOfWeek.includes(dayNames[today.getDay()]));
     return sendData(res, { role, assignments, studentCount, todaySchedule, announcements, phase2: { attendanceToday, openAssignments, upcomingTests } });
   }
+  const announcementFilter = await announcementFilterForUser(req.user);
   const [profile, enrollment, announcements] = await Promise.all([
     StudentProfile.findOne({ userId: req.user.id }),
     Enrollment.findOne({ studentId: req.user.id, status: 'active' })
       .populate('courseId', 'name description duration durationUnit')
       .populate('batchId', 'name startDate endDate startTime endTime status'),
-    Announcement.find({ isPublished: true }).sort({ createdAt: -1 }).limit(4).select('title body createdAt'),
+    Announcement.find(announcementFilter).sort({ createdAt: -1 }).limit(4).select('title body createdAt'),
   ]);
   const assignments = enrollment ? await TeacherAssignment.find({ batchId: enrollment.batchId._id, status: 'active' })
     .populate('subjectId', 'name description')
@@ -479,6 +483,15 @@ router.post('/enrollments', ownerOnly, asyncHandler(async (req, res) => {
   if (await Enrollment.countDocuments({ batchId: batch._id, status: 'active' }) >= batch.capacity) throw new AppError(409, 'Batch capacity has been reached');
   const enrollment = await Enrollment.create({ ...input, admissionDate: input.admissionDate || new Date() });
   await audit(req, 'student.enrolled', 'Enrollment', enrollment._id, { studentId: student._id, batchId: batch._id });
+  await enqueueNotificationSafely({
+    eventKey: `admission:${enrollment._id}`,
+    category: 'admission',
+    title: 'Admission confirmed',
+    body: `You have been enrolled in ${course.name} — ${batch.name}.`,
+    data: { route: '/student/dashboard', enrollmentId: String(enrollment._id) },
+    templateKey: 'admission_confirmation',
+    recipients: [student],
+  });
   return sendData(res, enrollment, 201);
 }));
 router.patch('/enrollments/:enrollmentId', ownerOnly, asyncHandler(async (req, res) => {
@@ -631,33 +644,94 @@ router.get('/teacher/batches', allowRoles('teacher'), asyncHandler(async (req, r
 }));
 
 // Content staff may only manage announcements; institute configuration stays Owner-only.
+router.get('/announcements/target-batches', ownerAdmin, asyncHandler(async (_req, res) => {
+  const batches = await Batch.find({ status: { $in: ['upcoming', 'active'] } }).select('name').sort({ name: 1 }).limit(500);
+  return sendData(res, batches.map((batch) => ({ id: String(batch._id), name: batch.name })));
+}));
 router.get('/announcements', asyncHandler(async (req, res) => {
-  const filter = req.user.role === 'owner' || req.user.role === 'admin' ? {} : { isPublished: true };
+  const filter = await announcementFilterForUser(req.user);
   const result = await paginated(Announcement, filter, req);
   return sendData(res, result.records, 200, result.meta);
 }));
+
+const announcementInput = z.object({
+  title: z.string().trim().min(2).max(160),
+  body: z.string().trim().min(1).max(3000),
+  isPublished: z.boolean().optional(),
+  targetRoles: z.array(z.enum(['owner', 'admin', 'teacher', 'student'])).min(1).max(4)
+    .refine((roles) => new Set(roles).size === roles.length, 'Target roles must be unique').optional(),
+  batchIds: z.array(id).max(100)
+    .refine((ids) => new Set(ids).size === ids.length, 'Target batches must be unique').optional(),
+}).strict();
+
+async function validateAnnouncementAudience(input, actorRole) {
+  const targetRoles = input.targetRoles || ['teacher', 'student'];
+  const batchIds = input.batchIds || [];
+  if (actorRole === 'admin' && targetRoles.some((role) => role === 'owner' || role === 'admin')) {
+    throw new AppError(403, 'Admin announcements may only target Teachers and Students');
+  }
+  if (batchIds.length && !targetRoles.some((role) => role === 'teacher' || role === 'student')) {
+    throw new AppError(400, 'Batch targeting requires a Teacher or Student audience');
+  }
+  if (batchIds.length) {
+    const activeCount = await Batch.countDocuments({ _id: { $in: batchIds }, status: { $in: ['upcoming', 'active'] } });
+    if (activeCount !== batchIds.length) throw new AppError(400, 'Every target batch must be active or upcoming');
+  }
+  return { targetRoles, batchIds };
+}
+
 router.post('/announcements', ownerAdmin, asyncHandler(async (req, res) => {
-  const input = z.object({
-    title: z.string().trim().min(2).max(160),
-    body: z.string().trim().min(1).max(3000),
-    isPublished: z.boolean().optional(),
-  }).strict().parse(req.body);
-  const announcement = await Announcement.create({ ...input, createdBy: req.user._id });
+  const input = announcementInput.parse(req.body);
+  const audience = await validateAnnouncementAudience(input, req.user.role);
+  const announcement = await Announcement.create({
+    ...input,
+    ...audience,
+    notificationVersion: input.isPublished ? 1 : 0,
+    createdBy: req.user._id,
+  });
   await audit(req, 'announcement.created', 'Announcement', announcement._id);
+  if (announcement.isPublished) await notifyAnnouncementAudience(announcement);
   return sendData(res, announcement, 201);
 }));
 router.patch('/announcements/:announcementId', ownerAdmin, asyncHandler(async (req, res) => {
   assertId(req.params.announcementId);
-  const input = z.object({
-    title: z.string().trim().min(2).max(160).optional(),
-    body: z.string().trim().min(1).max(3000).optional(),
-    isPublished: z.boolean().optional(),
-  }).strict().refine((data) => Object.keys(data).length > 0, 'At least one field is required').parse(req.body);
-  const announcement = await Announcement.findByIdAndUpdate(req.params.announcementId, { $set: input }, { returnDocument: 'after', runValidators: true });
+  const input = announcementInput.partial().refine((data) => Object.keys(data).length > 0, 'At least one field is required').parse(req.body);
+  const announcement = await Announcement.findById(req.params.announcementId);
   if (!announcement) throw new AppError(404, 'Announcement not found');
+  const wasPublished = announcement.isPublished;
+  const changedContent = ['title', 'body', 'targetRoles', 'batchIds'].some((key) => input[key] !== undefined);
+  const audience = await validateAnnouncementAudience({
+    targetRoles: input.targetRoles ?? announcement.targetRoles,
+    batchIds: input.batchIds ?? announcement.batchIds,
+  }, req.user.role);
+  Object.assign(announcement, input, audience);
+  const shouldNotify = announcement.isPublished && (!wasPublished || changedContent);
+  if (shouldNotify) announcement.notificationVersion += 1;
+  await announcement.save();
   await audit(req, 'announcement.updated', 'Announcement', announcement._id);
+  if (shouldNotify) await notifyAnnouncementAudience(announcement);
   return sendData(res, announcement);
 }));
+
+async function notifyAnnouncementAudience(announcement) {
+  try {
+    const recipients = await announcementRecipients(announcement);
+    await enqueueNotificationSafely({
+      eventKey: `announcement:${announcement._id}:${announcement.notificationVersion}`,
+      category: 'announcement',
+      title: announcement.title,
+      body: announcement.body,
+      data: { route: '/dashboard', announcementId: String(announcement._id) },
+      templateKey: 'announcement',
+      recipients,
+    });
+  } catch (error) {
+    console.error('Announcement notification audience could not be resolved', {
+      announcementId: String(announcement._id),
+      errorCode: String(error.code || error.name || 'unknown').slice(0, 40),
+    });
+  }
+}
 router.delete('/announcements/:announcementId', ownerAdmin, asyncHandler(async (req, res) => {
   assertId(req.params.announcementId);
   const announcement = await Announcement.findByIdAndDelete(req.params.announcementId);

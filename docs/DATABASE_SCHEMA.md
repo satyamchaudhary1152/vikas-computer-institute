@@ -15,7 +15,7 @@ All model IDs use MongoDB ObjectIds. Mongoose timestamps provide `createdAt` and
 | `Session` | `userId → User`, refresh-token hash (not selected by default), device information, expiry/last-active/revocation timestamps; TTL expiry index. |
 | `PasswordReset` | `userId → User`, unique token hash (not selected by default), expiry, single-use timestamp, optional `createdBy → User`; TTL expiry index. |
 | `InstituteSetting` | Unique immutable key, setting value, `updatedBy → User`. |
-| `Announcement` | Title/body, publication state, `createdBy → User`. |
+| `Announcement` | Title/body, publication state, target roles, optional target batch IDs, notification version, `createdBy → User`. |
 | `WebsiteContent` | Allowlisted unique homepage/about content key, text value, publication state, `updatedBy → User`. |
 | `AuditLog` | Actor, administrative action, target type/ID, limited metadata, IP address. |
 | `Attendance` | Student, batch, subject, UTC calendar date, present/absent/leave status, notes, marker; unique `(studentId, batchId, subjectId, date)`. |
@@ -26,6 +26,9 @@ All model IDs use MongoDB ObjectIds. Mongoose timestamps provide `createdAt` and
 | `AssignmentSubmission` | Assignment/student, response and private attachments, submitted timestamp, optional bounded score/feedback and reviewer; unique `(assignmentId, studentId)`. |
 | `McqTest` | Batch/subject, availability window, duration, attempt limit, result visibility/state, questions/options and private answer key. |
 | `TestAttempt` | Test/student, attempt number, start/expiry/submission timestamps, saved option indexes, server-calculated score and counts; unique `(testId, studentId, attemptNumber)`. |
+| `Notification` | Recipient, idempotency `eventKey`, category, channel, title/body/data, read timestamp, external delivery status/attempt/backoff fields, provider message ID, and redacted error code; unique `(recipientId, eventKey, channel)`. |
+| `NotificationPreference` | Unique `userId → User`, in-app/push/SMS/WhatsApp switches, explicit SMS/WhatsApp opt-in flags, muted categories. |
+| `PushDevice` | `userId → User`, platform/device key, active-token hash, encrypted token/IV/auth tag, registration/disable timestamps; unique `(userId, platform, deviceKey)` and unique token hash for active devices only. Revocation clears token material. |
 
 ## Relationship and input invariants
 

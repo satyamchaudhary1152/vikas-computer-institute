@@ -38,7 +38,8 @@ Password creation/reset requires at least 12 characters and no more than 72 UTF-
 | `PATCH /teachers/:teacherId/profile` | Owner | Create/update teacher profile. |
 | `GET /my-record` | Any authenticated role | Current user's own learner/teacher record, or basic identity for staff. |
 | `GET /teacher/batches`, `GET /teacher/students` | Teacher | Only the authenticated teacher's active assignments and current enrolled students. |
-| `GET/POST /announcements`, `PATCH/DELETE /announcements/:announcementId` | Read: all roles (students/teachers published only); write: Owner/Admin | Manage institute announcements and publication state. |
+| `GET/POST /announcements`, `PATCH/DELETE /announcements/:announcementId` | Read: all roles (students/teachers published only); write: Owner/Admin | Manage announcements with role audiences (`owner/admin/teacher/student`) and optional batch targeting. Admin may target only Teachers/Students. |
+| `GET /announcements/target-batches` | Owner, Admin | Return active/upcoming batch names for the announcement audience editor. |
 | `GET /website-content`, `PUT /website-content/:key` | Owner, Admin | Read/update allowlisted homepage headline/description, admissions notice, and about introduction. |
 | `GET/PUT /institute/settings` | Owner | Read/update allowlisted institute profile/branding settings. |
 | `GET /audit-logs` | Owner | Paginated administrative audit history. |
@@ -79,6 +80,28 @@ All routes require an active session and a changed initial password. Admin has n
 
 Uploaded file limit defaults to 10 MiB and is capped at 20 MiB. `UPLOAD_DIR` selects a private local storage directory (default `server/uploads`); files are not served statically. The accepted formats are verified by file signature as well as declared MIME type.
 
+## Notifications (`/notifications`)
+
+All routes require an active authenticated session and a changed initial password. Notification records and device registration are scoped to the current account.
+
+| Method/path | Access | Purpose |
+|---|---|---|
+| `GET /notifications` | Any role | Paginated in-app inbox; `unread=true` filters unread messages. Response metadata includes the unread count. |
+| `GET /notifications/stream` | Any role | Authenticated Server-Sent Events stream. Send the bearer access token in the `Authorization` header; events are emitted only to that user's stream. |
+| `GET /notifications/preferences`, `PATCH /notifications/preferences` | Any role | Read/update `inApp`, `push`, `sms`, `smsOptIn`, `whatsapp`, `whatsappOptIn`, and muted categories (`admission`, `fees`, `academic`, `announcement`, `system`). |
+| `PATCH /notifications/:notificationId/read`, `POST /notifications/read-all` | Any role | Mark only the current user's in-app notifications read. |
+| `GET /notifications/devices` | Any role | List the current user's active device metadata; push tokens are never returned. |
+| `POST /notifications/devices` | Any role | Register `{ token, platform: "web"|"android", deviceKey }`. The raw token is AES-256-GCM encrypted at rest; a SHA-256 hash is used for active-token uniqueness. |
+| `DELETE /notifications/devices/:deviceId` | Device owner | Revoke only the current user's device and erase its stored token material. |
+| `GET /notifications/delivery-status` | Owner | Review recent external-channel delivery statuses and redacted provider error codes. Admin cannot access this endpoint. |
+| `POST /notifications/fee-reminders/run` | Owner | Manually enqueue due fee reminders; sending remains subject to each user's preferences and the global delivery gate. |
+
+Notification events are deduplicated by `(recipientId, eventKey, channel)`. Events include admission confirmation, successful fee payments, published assignments/tests, audience-matched announcements, and fee reminders. A reminder worker runs from the API process and defaults to `FEE_REMINDER_HOUR_UTC=3` and `FEE_REMINDER_DAYS_BEFORE=3`; it also includes due-day and overdue reminders. In-app inboxes poll as a fallback if the SSE connection is unavailable.
+
+External provider delivery is skipped in `NODE_ENV=test` and unless both `NODE_ENV=production` and `NOTIFICATION_DELIVERY_ENABLED=true`. SMS and WhatsApp additionally require the corresponding channel to be enabled and explicitly opted in. Push requires the push preference and an active device. Push lock-screen text is generic and excludes notification content or account data.
+
 ## Delivery integrations
 
 Production password recovery posts `{ loginId, token, expiresInMinutes }` to `PASSWORD_RESET_DELIVERY_URL` with an optional bearer credential. Configure only a trusted HTTPS endpoint. The receiver is responsible for sending instructions to a verified account holder and must not log or disclose tokens.
+
+SMS, WhatsApp, and FCM configuration, consent rules, and provider payloads are documented in [NOTIFICATION_INTEGRATION.md](NOTIFICATION_INTEGRATION.md). Provider credentials are environment-only; never place them in client variables or source control. No external message is sent by tests.

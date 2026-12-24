@@ -9,6 +9,7 @@ import { audit } from '../services/audit.js';
 import { assertBatchSubjectAccess, assertObjectId, assertStudentEnrollment, visibleBatchIds } from '../services/phase2Access.js';
 import McqTest from '../models/McqTest.js';
 import TestAttempt from '../models/TestAttempt.js';
+import { notifyActiveStudentsInBatch } from '../services/notificationEvents.js';
 
 const router = Router();
 router.use(requireAuth, requirePasswordChanged);
@@ -103,6 +104,7 @@ router.post('/tests', allowRoles('teacher'), asyncHandler(async (req, res) => {
   if (input.endsAt <= input.startsAt) throw new AppError(400, 'Test end time must follow its start time');
   const test = await McqTest.create({
     ...input,
+    notificationVersion: input.status === 'published' ? 1 : 0,
     questions: input.questions.map((question) => ({
       ...question,
       options: question.options.map((text) => ({ text })),
@@ -110,6 +112,16 @@ router.post('/tests', allowRoles('teacher'), asyncHandler(async (req, res) => {
     createdBy: req.user._id,
   });
   await audit(req, 'mcq-test.created', 'McqTest', test._id, { batchId: input.batchId, subjectId: input.subjectId });
+  if (test.status === 'published') {
+    await notifyActiveStudentsInBatch(test.batchId, {
+      eventKey: `mcq-test:${test._id}:${test.notificationVersion}`,
+      category: 'academic',
+      title: 'New test scheduled',
+      body: `${test.title} is available from ${test.startsAt.toISOString()}.`,
+      data: { route: '/student/tests', testId: String(test._id) },
+      templateKey: 'academic_update',
+    });
+  }
   return sendData(res, publicTest(test), 201);
 }));
 
@@ -125,9 +137,21 @@ router.patch('/tests/:testId', allowRoles('owner', 'teacher'), asyncHandler(asyn
     await assertBatchSubjectAccess(req.user, test.batchId, test.subjectId);
     if (String(test.createdBy) !== String(req.user._id)) throw new AppError(403, 'You can only manage tests you created');
   }
+  const shouldNotify = input.status === 'published' && test.status !== 'published';
   Object.assign(test, input);
+  if (shouldNotify) test.notificationVersion += 1;
   await test.save();
   await audit(req, 'mcq-test.updated', 'McqTest', test._id, input);
+  if (shouldNotify) {
+    await notifyActiveStudentsInBatch(test.batchId, {
+      eventKey: `mcq-test:${test._id}:${test.notificationVersion}`,
+      category: 'academic',
+      title: 'New test scheduled',
+      body: `${test.title} is available from ${test.startsAt.toISOString()}.`,
+      data: { route: '/student/tests', testId: String(test._id) },
+      templateKey: 'academic_update',
+    });
+  }
   return sendData(res, publicTest(test));
 }));
 

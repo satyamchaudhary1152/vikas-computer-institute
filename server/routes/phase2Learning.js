@@ -12,6 +12,7 @@ import StudyMaterial from '../models/StudyMaterial.js';
 import Assignment from '../models/Assignment.js';
 import AssignmentSubmission from '../models/AssignmentSubmission.js';
 import TeacherAssignment from '../models/TeacherAssignment.js';
+import { notifyActiveStudentsInBatch } from '../services/notificationEvents.js';
 
 const router = Router();
 router.use(requireAuth, requirePasswordChanged);
@@ -124,12 +125,27 @@ router.post('/assignments', allowRoles('teacher'), receiveFiles.array('attachmen
   const stored = await storeUploads(req.files || []);
   let assignment;
   try {
-    assignment = await Assignment.create({ ...input, attachments: stored, createdBy: req.user._id });
+    assignment = await Assignment.create({
+      ...input,
+      notificationVersion: input.status === 'published' ? 1 : 0,
+      attachments: stored,
+      createdBy: req.user._id,
+    });
   } catch (error) {
     await removeStoredFiles(stored);
     throw error;
   }
   await audit(req, 'assignment.created', 'Assignment', assignment._id, { batchId: input.batchId, subjectId: input.subjectId });
+  if (assignment.status === 'published') {
+    await notifyActiveStudentsInBatch(assignment.batchId, {
+      eventKey: `assignment:${assignment._id}:${assignment.notificationVersion}`,
+      category: 'academic',
+      title: 'New assignment posted',
+      body: `${assignment.title} is due ${assignment.dueAt.toISOString().slice(0, 10)}.`,
+      data: { route: '/student/assignments', assignmentId: String(assignment._id) },
+      templateKey: 'academic_update',
+    });
+  }
   return sendData(res, assignment, 201);
 }));
 
@@ -142,9 +158,21 @@ router.patch('/assignments/:assignmentId', allowRoles('owner', 'teacher'), async
     await assertBatchSubjectAccess(req.user, assignment.batchId, assignment.subjectId);
     if (String(assignment.createdBy) !== String(req.user._id)) throw new AppError(403, 'You can only manage assignments you created');
   }
+  const shouldNotify = input.status === 'published' && assignment.status !== 'published';
   assignment.status = input.status;
+  if (shouldNotify) assignment.notificationVersion += 1;
   await assignment.save();
   await audit(req, 'assignment.updated', 'Assignment', assignment._id, { status: input.status });
+  if (shouldNotify) {
+    await notifyActiveStudentsInBatch(assignment.batchId, {
+      eventKey: `assignment:${assignment._id}:${assignment.notificationVersion}`,
+      category: 'academic',
+      title: 'New assignment posted',
+      body: `${assignment.title} is due ${assignment.dueAt.toISOString().slice(0, 10)}.`,
+      data: { route: '/student/assignments', assignmentId: String(assignment._id) },
+      templateKey: 'academic_update',
+    });
+  }
   return sendData(res, assignment);
 }));
 

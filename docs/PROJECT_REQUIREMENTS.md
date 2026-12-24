@@ -1,4 +1,4 @@
-# Project requirements — Phases 1 and 2
+# Project requirements — Phases 1–3
 
 ## Product
 
@@ -7,9 +7,11 @@ Vikas Computer Institute Management System, responsive web application for one i
 ## Platform
 
 - Client: React, Vite, JavaScript, Tailwind CSS, React Router, Axios, Lucide.
-- Server: Node.js, Express, MongoDB, Mongoose, JWT, bcryptjs, Zod, Helmet, Express Rate Limit, Multer.
+- Server: Node.js, Express, MongoDB, Mongoose, JWT, bcryptjs, Zod, Helmet, Express Rate Limit, Multer, Firebase Admin for optional FCM delivery.
+- Notifications: persisted in-app inbox/SSE, user preferences and consent, encrypted device tokens, bounded provider retries, optional FCM/SMS/WhatsApp adapters, and fee reminders.
+- Installability: static-only PWA service worker and Capacitor Android scaffold with native push-notifications plugin.
 - Optional image storage: Cloudinary signed uploads.
-- Client/server stay separate; the app is structured to remain Capacitor-compatible later without introducing Phase 3 packaging.
+- Client/server stay separate; the Android wrapper uses the configured institute app ID and requires a separately configured HTTPS API origin.
 
 ## Roles
 
@@ -31,9 +33,17 @@ Owner has institute-wide control. Admin manages student/teacher credentials and 
 - Scheduled MCQ tests, persisted attempts, server-side grading, availability and result controls.
 - Role-specific Phase 2 dashboards; Admin is excluded from all Phase 2 data and finance.
 
+## Approved Phase 3 functionality
+
+- Audience-targeted announcements and idempotent notifications for admissions, fee payments/reminders, published assignments/tests, and announcements.
+- User-scoped inbox, read state, SSE live updates with polling fallback, channel preferences, muted categories, and explicit SMS/WhatsApp opt-in.
+- AES-256-GCM encrypted push tokens, active-token uniqueness, per-account device revocation, provider preference rechecks, and transient retry handling.
+- FCM, HTTPS SMS gateway, and official WhatsApp Graph API adapters, all disabled by default and gated to explicit production configuration.
+- PWA manifest, static-only cache, offline fallback, update prompt, and Capacitor Android source scaffold with app ID `in.vikascomputerinstitute.app`.
+
 ## Out of scope
 
-Messaging, SMS, WhatsApp, push notifications, Android packaging, and Phase 3 work.
+Phase 4+, public deployment, sending real external messages during acceptance, and a signed/release APK. Production provider credentials, Firebase application setup, Android SDK installation, and a production API domain remain operator configuration.
 
 ## Public branding sources
 

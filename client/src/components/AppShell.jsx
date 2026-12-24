@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Activity, BookOpen, Boxes, Brain, CalendarClock, ClipboardList,
@@ -6,7 +6,8 @@ import {
   Sun, Users, Wallet, X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
-import { homeByRole } from './ProtectedRoute.jsx';
+import { NotificationCenter } from './NotificationCenter.jsx';
+import { addAndroidPushListeners, removeCurrentPushDevice } from '../services/pushDevices.js';
 import { institute } from '../config/institute.js';
 
 const navigation = {
@@ -60,23 +61,70 @@ export function AppShell() {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [dark, setDark] = useState(() => localStorage.getItem('vci-theme') === 'dark');
+  const [updateAvailable, setUpdateAvailable] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark);
+    localStorage.setItem('vci-theme', dark ? 'dark' : 'light');
+  }, [dark]);
+
+  useEffect(() => {
+    const showUpdate = () => setUpdateAvailable(true);
+    const reloadAfterUpdate = () => window.location.reload();
+    window.addEventListener('vci:pwa-update', showUpdate);
+    window.addEventListener('vci:pwa-controller-changed', reloadAfterUpdate);
+    return () => {
+      window.removeEventListener('vci:pwa-update', showUpdate);
+      window.removeEventListener('vci:pwa-controller-changed', reloadAfterUpdate);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let removeListeners;
+    addAndroidPushListeners((route) => navigate(route))
+      .then((remove) => {
+        if (active) removeListeners = remove;
+        else void remove();
+      })
+      .catch((error) => {
+        console.error('Android push listeners could not be initialized', {
+          status: error.response?.status || error.name || 'unknown',
+        });
+      });
+    return () => {
+      active = false;
+      if (removeListeners) void removeListeners();
+    };
+  }, [navigate]);
 
   function toggleTheme() {
-    const next = !dark;
-    setDark(next);
-    document.documentElement.classList.toggle('dark', next);
-    localStorage.setItem('vci-theme', next ? 'dark' : 'light');
+    setDark((current) => !current);
   }
 
   async function logout() {
+    try {
+      await removeCurrentPushDevice();
+    } catch (error) {
+      console.error('Push device could not be revoked during sign-out', {
+        status: error.response?.status || 'network_error',
+      });
+    }
     await signOut();
     navigate('/login', { replace: true });
+  }
+
+  async function applyUpdate() {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    if (registration?.waiting) registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+    else window.location.reload();
   }
 
   const items = navigation[user.role] || [];
   return (
     <div className="min-h-screen bg-canvas text-ink transition-colors dark:bg-[#111a16] dark:text-slate-100">
       {menuOpen && <button aria-label="Close navigation" className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMenuOpen(false)} />}
+      {updateAvailable && <div role="status" className="fixed inset-x-0 top-0 z-[60] flex items-center justify-center gap-3 bg-forest px-4 py-2 text-sm text-white shadow-lg"><span>A new version is available.</span><button onClick={applyUpdate} className="rounded-lg bg-white/15 px-3 py-1 font-semibold hover:bg-white/25">Update now</button><button aria-label="Dismiss update notice" onClick={() => setUpdateAvailable(false)} className="p-1"><X size={15} /></button></div>}
       <aside className={`fixed inset-y-0 left-0 z-40 flex w-[264px] flex-col border-r border-slate-200 bg-white px-4 py-5 transition-transform dark:border-[#2b3b33] dark:bg-[#1a2721] lg:translate-x-0 ${menuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="flex items-center justify-between px-2">
           <div className="flex items-center gap-3">
@@ -106,7 +154,7 @@ export function AppShell() {
             <button aria-label="Open navigation" className="rounded-lg p-2 hover:bg-slate-100 lg:hidden dark:hover:bg-[#26372f]" onClick={() => setMenuOpen(true)}><Menu size={19} /></button>
             <div><p className="text-sm font-semibold">{institute.name}</p><p className="text-xs text-slate-500 dark:text-slate-400">Single-branch institute management</p></div>
           </div>
-          <button onClick={toggleTheme} aria-label={`Switch to ${dark ? 'light' : 'dark'} theme`} className="rounded-xl border border-slate-200 p-2.5 text-slate-600 hover:bg-slate-50 dark:border-[#35483e] dark:text-slate-300 dark:hover:bg-[#26372f]">{dark ? <Sun size={17} /> : <Moon size={17} />}</button>
+          <div className="flex items-center gap-2"><NotificationCenter /><button onClick={toggleTheme} aria-label={`Switch to ${dark ? 'light' : 'dark'} theme`} className="rounded-xl border border-slate-200 p-2.5 text-slate-600 hover:bg-slate-50 dark:border-[#35483e] dark:text-slate-300 dark:hover:bg-[#26372f]">{dark ? <Sun size={17} /> : <Moon size={17} />}</button></div>
         </header>
         <main className="mx-auto w-full max-w-[1440px] px-4 py-7 md:px-8 md:py-9"><Outlet /></main>
         <footer className="px-8 pb-6 text-center text-xs text-slate-400">{institute.tagline}</footer>

@@ -13,6 +13,7 @@ import FeeAccount from '../models/FeeAccount.js';
 import Course from '../models/Course.js';
 import Enrollment from '../models/Enrollment.js';
 import TeacherAssignment from '../models/TeacherAssignment.js';
+import { enqueueNotificationSafely } from '../services/notificationEvents.js';
 
 const router = Router();
 router.use(requireAuth, requirePasswordChanged);
@@ -177,6 +178,15 @@ router.post('/payments', allowRoles('owner', 'teacher'), asyncHandler(async (req
     throw new AppError(409, 'Payment exceeds the outstanding installment balance');
   }
   await audit(req, 'fee-payment.recorded', 'FeeAccount', account._id, { receiptNo: payment.receiptNo, amountPaise, studentId: account.studentId });
+  await enqueueNotificationSafely({
+    eventKey: `fee-payment:${account._id}:${input.requestKey}`,
+    category: 'fees',
+    title: 'Fee payment received',
+    body: `Your payment of ₹${amountPaise / 100} was received. Receipt: ${payment.receiptNo}.`,
+    data: { route: '/student/fees', receiptNo: payment.receiptNo, amount: amountPaise / 100 },
+    templateKey: 'fee_payment_confirmation',
+    recipients: [{ _id: account.studentId }],
+  });
   return sendData(res, { ...payment, amount: amountPaise / 100, feeAccountId: account._id }, 201);
 }));
 

@@ -14,7 +14,7 @@ const pageConfig = {
   batches: { title: 'Batches', description: 'Schedule course cohorts and manage their capacity.', endpoint: '/batches', fields: [['name', 'Batch name'], ['courseId', 'Course', 'dynamic', 'courses'], ['startDate', 'Start date', 'date'], ['endDate', 'End date', 'date'], ['startTime', 'Start time', 'time'], ['endTime', 'End time', 'time'], ['daysOfWeek', 'Class days (mon,tue,wed)', 'text'], ['capacity', 'Capacity', 'number'], ['status', 'Status', 'select', ['upcoming', 'active', 'completed', 'inactive']]], columns: ['name', 'courseId', 'daysOfWeek', 'startDate', 'startTime', 'capacity', 'status'], editable: true },
   enrollments: { title: 'Student admissions', description: 'Enroll active students in a course and batch.', endpoint: '/enrollments', fields: [['studentId', 'Student', 'dynamic', 'students'], ['courseId', 'Course', 'dynamic', 'courses'], ['batchId', 'Batch', 'dynamic', 'batches'], ['admissionDate', 'Admission date', 'date'], ['courseStartDate', 'Course start date', 'date'], ['expectedCompletionDate', 'Expected completion', 'date']], columns: ['studentId', 'courseId', 'batchId', 'admissionDate', 'status'], editable: false },
   'teacher-assignments': { title: 'Teaching assignments', description: 'Assign active teachers to a subject in its course batch.', endpoint: '/teacher-assignments', fields: [['teacherId', 'Teacher', 'dynamic', 'teachers'], ['batchId', 'Batch', 'dynamic', 'batches'], ['subjectId', 'Subject', 'dynamic', 'subjects']], columns: ['teacherId', 'batchId', 'subjectId', 'status'], editable: false },
-  announcements: { title: 'Announcements & website content', description: 'Publish approved institute notices to teacher and student dashboards.', endpoint: '/announcements', fields: [['title', 'Title'], ['body', 'Announcement', 'textarea'], ['isPublished', 'Publish to dashboards', 'checkbox']], columns: ['title', 'isPublished', 'createdAt'], editable: true },
+  announcements: { title: 'Announcements & website content', description: 'Publish notices to selected roles and optionally limit them to specific batches.', endpoint: '/announcements', fields: [['title', 'Title'], ['body', 'Announcement', 'textarea'], ['targetRoles', 'Audience roles', 'multi-select', ['owner', 'admin', 'teacher', 'student']], ['batchIds', 'Limit to batches (optional)', 'dynamic-multi', 'announcementBatches'], ['isPublished', 'Publish to dashboards', 'checkbox']], columns: ['title', 'targetRoles', 'isPublished', 'createdAt'], editable: true },
   users: { title: 'People & credentials', description: 'Create and manage student and teacher sign-in accounts.', endpoint: '/users', fields: [['name', 'Full name'], ['loginId', 'Login ID'], ['password', 'Temporary password', 'password'], ['role', 'Account type', 'select', ['student', 'teacher', 'admin']], ['profile.phone', 'Phone (optional)'], ['profile.email', 'Email (optional)'], ['profile.address', 'Address (optional)'], ['profile.dateOfBirth', 'Date of birth', 'date'], ['profile.gender', 'Gender', 'select', ['female', 'male', 'non_binary', 'prefer_not_to_say']], ['profile.admissionDate', 'Admission date', 'date'], ['profile.qualification', 'Qualification', 'text'], ['profile.joiningDate', 'Joining date', 'date'], ['profile.profileImage', 'Profile image URL', 'url']], columns: ['name', 'loginId', 'role', 'isActive', 'createdAt'], editable: true },
 };
 
@@ -48,13 +48,18 @@ function Field({ definition, value, onChange, options, managerRole }) {
   const inputType = type || 'text';
   const shared = {
     name,
-    required: !name.startsWith('profile.') && !['description', 'duration', 'status', 'isPublished'].includes(name),
+    required: !name.startsWith('profile.') && !['description', 'duration', 'status', 'isPublished', 'batchIds'].includes(name),
     value: value ?? '',
     onChange: (event) => onChange(name, event.target.value),
     className: 'mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-forest focus:ring-4 focus:ring-forest/10 dark:border-[#35483e] dark:bg-[#1a2721]',
   };
   if (inputType === 'checkbox') return <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(value)} onChange={(event) => onChange(name, event.target.checked)} className="h-4 w-4 accent-forest" />{label}</label>;
   if (inputType === 'textarea') return <label className="block text-sm font-medium">{label}<textarea {...shared} rows={3} /></label>;
+  if (inputType === 'multi-select' || inputType === 'dynamic-multi') {
+    const source = inputType === 'multi-select' ? choices : (options || []).map((option) => option.id);
+    const permittedChoices = name === 'targetRoles' && managerRole === 'admin' ? source.filter((choice) => choice !== 'owner' && choice !== 'admin') : source;
+    return <label className="block text-sm font-medium">{label}<select {...shared} multiple value={Array.isArray(value) ? value : []} onChange={(event) => onChange(name, [...event.target.selectedOptions].map((option) => option.value))} className={`${shared.className} min-h-28`}>{(inputType === 'multi-select' ? permittedChoices.map((choice) => ({ id: choice, name: choice })) : (options || [])).filter((option) => permittedChoices.includes(option.id)).map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select><span className="mt-1 block text-xs font-normal text-slate-500">Use Ctrl or Command to select multiple options.</span></label>;
+  }
   if (inputType === 'select') {
     const permittedChoices = name === 'role' && managerRole === 'admin' ? choices.filter((choice) => choice !== 'admin') : choices;
     const values = permittedChoices.map((choice) => ({ id: choice, name: choice }));
@@ -79,7 +84,9 @@ function FormModal({ config, initial, options, managerRole, onClose, onSubmit, s
     for (const [key] of visibleFields) {
       const current = initial?.[key];
       const fieldValue = key.startsWith('profile.') ? initial?.profile?.[key.slice('profile.'.length)] : current;
-      data[key] = Array.isArray(fieldValue) ? fieldValue.join(',') : fieldValue && typeof fieldValue === 'object' && fieldValue._id ? fieldValue._id : fieldValue;
+      const fieldType = config.fields.find(([fieldName]) => fieldName === key)?.[2];
+      data[key] = Array.isArray(fieldValue) ? (['multi-select', 'dynamic-multi'].includes(fieldType) ? fieldValue.map((value) => String(value?._id || value)) : fieldValue.join(',')) : fieldValue && typeof fieldValue === 'object' && fieldValue._id ? fieldValue._id : fieldValue;
+      if (key === 'targetRoles' && data[key] === undefined) data[key] = ['teacher', 'student'];
       if (config.fields.find(([fieldName]) => fieldName === key)?.[2] === 'date' && data[key]) data[key] = new Date(data[key]).toISOString().slice(0, 10);
       if (key === 'isPublished' && data[key] === undefined) data[key] = false;
     }
@@ -107,6 +114,7 @@ function FormModal({ config, initial, options, managerRole, onClose, onSubmit, s
       const field = config.fields.find(([fieldName]) => fieldName === key);
       if (field?.[2] === 'number') body[key] = Number(value);
       else if (field?.[2] === 'checkbox') body[key] = Boolean(value);
+      else if (['multi-select', 'dynamic-multi'].includes(field?.[2])) body[key] = value;
       else body[key] = value;
     }
     await onSubmit(body);
@@ -274,10 +282,10 @@ function ResourcePage({ role, section }) {
     try {
       const { data } = await api.get(`${config.endpoint}?limit=50${search ? `&search=${encodeURIComponent(search)}` : ''}`);
       setRows(data.data);
-      const needs = [...new Set(config.fields.map((field) => field[3]).filter(Boolean))];
+      const needs = [...new Set(config.fields.filter((field) => ['dynamic', 'dynamic-multi'].includes(field[2])).map((field) => field[3]))];
       const next = {};
       await Promise.all(needs.map(async (type) => {
-        const path = type === 'courses' ? '/courses?limit=100' : type === 'batches' ? '/batches?limit=100' : type === 'subjects' ? '/subjects?limit=100' : `/users?limit=100&role=${type.slice(0, -1)}`;
+        const path = type === 'announcementBatches' ? '/announcements/target-batches' : type === 'courses' ? '/courses?limit=100' : type === 'batches' ? '/batches?limit=100' : type === 'subjects' ? '/subjects?limit=100' : `/users?limit=100&role=${type.slice(0, -1)}`;
         const response = await api.get(path);
         next[type] = response.data.data.map((record) => ({ id: record._id || record.id, name: record.name, subtitle: record.courseId?.name }));
       }));

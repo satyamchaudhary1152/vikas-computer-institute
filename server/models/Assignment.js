@@ -15,6 +15,7 @@ const assignmentSchema = new mongoose.Schema({
   dueAt: { type: Date, required: true },
   maxScore: { type: Number, required: true, min: 1, max: 10000, validate: Number.isSafeInteger },
   status: { type: String, enum: ['draft', 'published', 'closed'], default: 'published', index: true },
+  notificationVersion: { type: Number, min: 0, default: 0 },
   attachments: { type: [fileSchema], default: [] },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
 }, { timestamps: true });

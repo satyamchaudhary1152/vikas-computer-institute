@@ -25,6 +25,16 @@ id_ed25519*
 **/credentials.json
 **/service-account*.json
 **/secrets*.json
+**/google-services.json
+**/GoogleService-Info.plist
+**/local.properties
+**/.gradle/
+**/.idea/
+**/captures/
+**/output-metadata.json
+*.apk
+*.aab
+*.aar
 
 # Database dumps and temporary test data
 *.bson

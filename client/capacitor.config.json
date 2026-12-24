@@ -1,0 +1,10 @@
+{
+  "appId": "in.vikascomputerinstitute.app",
+  "appName": "Vikas Computer Institute",
+  "webDir": "dist",
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": ["badge", "sound", "alert"]
+    }
+  }
+}

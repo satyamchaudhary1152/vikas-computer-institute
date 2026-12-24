@@ -11,6 +11,9 @@ Authorization is enforced by server middleware and handlers; client navigation i
 | Assign teacher to batch/subject | Yes | No | No | No |
 | Manage institute settings and view audit history | Yes | No | No | No |
 | Manage announcements and approved homepage/about text | Yes | Yes | No | No |
+| Target announcements to roles/batches | Yes | Teachers/Students only | No | No |
+| Read and manage own notification preferences/devices | Yes | Yes | Yes | Yes |
+| View external notification delivery status / run fee reminders | Yes | No | No | No |
 | View assigned batch/subject/student data | All institute data | Credential summaries only | Assigned batches only | Own enrollment only |
 | Read another student's private profile | Yes | No | Only when enrolled in an assigned batch | No |
 | View another teacher's private profile | Yes | No | No | Only teachers assigned to own current batch (limited relationship scope) |
@@ -34,3 +37,6 @@ Authorization is enforced by server middleware and handlers; client navigation i
 - Payment records have no update/delete endpoint. Every payment receives a receipt number and idempotency key; balance checks are atomic within its fee account.
 - Private file keys are not public URLs. Each material, assignment attachment, and submission attachment download verifies the requesting user's role and batch/enrollment relationship.
 - A Student's attendance, fee account, submission, and MCQ attempt queries are bound to that Student's authenticated ID.
+- Notification inbox, read state, preferences, and push-device routes are always scoped to the authenticated user. Owners alone can view aggregate delivery status or enqueue a manual reminder run; Admin cannot access either action.
+- Announcement targeting is enforced on both announcement reads and notification recipient selection. Optional batch targeting uses current active teacher assignments and active student enrollments; an account outside those relationships receives no scoped notice.
+- External notifications recheck account activation, muted category, channel switch, and SMS/WhatsApp consent at delivery time. Push lock-screen content is generic; revoking a device clears its encrypted token material.
