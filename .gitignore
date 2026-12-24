@@ -1,0 +1,41 @@
+# Local environment files
+.env
+.env.*
+!.env.example
+server/.env
+server/.env.*
+!server/.env.example
+
+# Dependencies, builds, and test output
+**/node_modules/
+**/dist/
+**/build/
+coverage/
+
+# Logs and local credentials
+*.log
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+**/credentials.json
+**/service-account*.json
+**/secrets*.json
+
+# Database dumps and temporary test data
+*.bson
+*.dump
+*.archive
+*.sqlite
+*.sqlite3
+*.db
+*.bak
+**/dump/
+**/tmp/
+**/temp/
+**/test-data/
+.DS_Store
